@@ -1,20 +1,46 @@
 # Grafana K6 Performance Testing
 
-## GitHub Actions + SonarCloud
+Testes de performance de API com **Grafana k6** contra o [JSONPlaceholder](https://jsonplaceholder.typicode.com/), executados automaticamente com **GitHub Actions**.
 
-[![K6 Performance Testing](https://github.com/ugioni/k6-performance-testing/actions/workflows/node.js.yml/badge.svg)](https://github.com/ugioni/k6-performance-testing/actions/workflows/node.js.yml)
+**Autor:** Gabriel Minatto
 
-</br>
+## GitHub Actions
 
-[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=ugioni_playwright-e2e&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=ugioni_playwright-e2e)
+[![K6 Performance Testing](https://github.com/minattinho/gabrielminattoguedin-prova04-k6-performance-testing/actions/workflows/node.js.yml/badge.svg)](https://github.com/minattinho/gabrielminattoguedin-prova04-k6-performance-testing/actions/workflows/node.js.yml)
 
-## Getting Started
+O workflow `.github/workflows/node.js.yml` roda em todo `push` e `pull_request` na branch `main`, diariamente às 12:00 UTC (agendado) e também manualmente (`workflow_dispatch`). Ele instala as dependências, valida a formatação com o Prettier, executa o teste do k6 e publica os relatórios HTML como artefato (`k6-reports`).
 
-In order to execute this project you must follow the steps below:
+## O que é testado
 
-1. Install [Node JS](https://nodejs.org/) (version >= 22.x)
-1. Install [Grafana K6](https://dl.k6.io/msi/k6-latest-amd64.msi)
-1. Run `npm i --save-dev` to install all the project dependencies
-1. Run `npm run ci` to execute the entire test suite
+O teste em `src/tests/Tests.spec.js` executa, a cada iteração, o fluxo abaixo na API `https://jsonplaceholder.typicode.com`:
 
-All execution reports can be found in `src/output`.
+| Requisição              | Validação                         |
+| ----------------------- | --------------------------------- |
+| `GET /posts`            | status 200 e lista com 100 posts  |
+| `GET /posts/1`          | status 200 e `id` igual a 1       |
+| `GET /posts/1/comments` | status 200 e comentários do post 1 |
+| `GET /users`            | status 200 e lista com 10 usuários |
+| `POST /posts`           | status 201 e `title` devolvido    |
+
+**Carga:** 5s subindo para 2 usuários virtuais e mais 5s subindo para 6, com 1s de pausa entre iterações.
+
+**Thresholds** (o teste falha se algum deles for violado):
+
+- `http_req_failed`: menos de 10% de requisições com falha
+- `get_posts`, `get_post_by_id`, `get_post_comments`, `get_users` e `create_post`: p(95) abaixo de 800ms
+- `content_OK`: mais de 95% das validações de conteúdo corretas
+
+Para testar outro ambiente compatível com o JSONPlaceholder, informe `-e BASE_URL=https://seu-host` ao executar o k6.
+
+## Como executar
+
+Para executar este projeto localmente:
+
+1. Instale o [Node JS](https://nodejs.org/) (versão >= 22.x)
+1. Instale o [Grafana K6](https://grafana.com/docs/k6/latest/set-up/install-k6/)
+1. Execute `npm i --save-dev` para instalar as dependências do projeto
+1. Execute `npm run ci` para rodar a suíte completa (formatação, verificação e teste)
+
+Também é possível rodar cada etapa separadamente: `npm run format`, `npm run verify` e `npm test`.
+
+Os relatórios de execução (`index.html` e `dashboard.html`) são gerados em `src/output`. Nas execuções do GitHub Actions eles ficam disponíveis no artefato `k6-reports`, na página da execução.

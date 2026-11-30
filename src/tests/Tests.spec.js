@@ -1,16 +1,24 @@
 import { htmlReport } from 'https://raw.githubusercontent.com/benc-uk/k6-reporter/latest/dist/bundle.js';
 import { textSummary } from 'https://jslib.k6.io/k6-summary/0.0.1/index.js';
 import http from 'k6/http';
-import { check } from 'k6';
+import { check, sleep } from 'k6';
 import { Trend, Rate } from 'k6/metrics';
 
-export const getContactsDuration = new Trend('get_contacts', true);
+export const getPostsDuration = new Trend('get_posts', true);
+export const getPostByIdDuration = new Trend('get_post_by_id', true);
+export const getCommentsDuration = new Trend('get_post_comments', true);
+export const getUsersDuration = new Trend('get_users', true);
+export const createPostDuration = new Trend('create_post', true);
 export const RateContentOK = new Rate('content_OK');
 
 export const options = {
   thresholds: {
-    http_req_failed: ['rate<0.30'],
-    get_contacts: ['p(99)<500'],
+    http_req_failed: ['rate<0.10'],
+    get_posts: ['p(95)<800'],
+    get_post_by_id: ['p(95)<800'],
+    get_post_comments: ['p(95)<800'],
+    get_users: ['p(95)<800'],
+    create_post: ['p(95)<800'],
     content_OK: ['rate>0.95']
   },
   stages: [
@@ -26,24 +34,96 @@ export function handleSummary(data) {
   };
 }
 
+const BASE_URL = __ENV.BASE_URL || 'https://jsonplaceholder.typicode.com';
+
+const OK = 200;
+const CREATED = 201;
+
+const params = {
+  headers: {
+    'Content-Type': 'application/json',
+    Accept: 'application/json'
+  }
+};
+
+// Returns the parsed JSON body, or null when the body is not valid JSON
+// (e.g. an HTML error page), so a bad response fails the checks instead of
+// throwing inside the VU.
+function parseBody(res) {
+  try {
+    return res.json();
+  } catch (e) {
+    return null;
+  }
+}
+
 export default function () {
-  const baseUrl = 'https://test.k6.io/';
+  // GET /posts - list all posts (JSONPlaceholder always returns 100)
+  const postsRes = http.get(`${BASE_URL}/posts`, params);
+  getPostsDuration.add(postsRes.timings.duration);
+  const posts = parseBody(postsRes);
+  RateContentOK.add(
+    check(postsRes, {
+      'GET Posts - Status 200': () => postsRes.status === OK,
+      'GET Posts - Returns 100 posts': () =>
+        Array.isArray(posts) && posts.length === 100
+    })
+  );
 
-  const params = {
-    headers: {
-      'Content-Type': 'application/json'
-    }
-  };
+  // GET /posts/1 - single post
+  const postRes = http.get(`${BASE_URL}/posts/1`, params);
+  getPostByIdDuration.add(postRes.timings.duration);
+  const post = parseBody(postRes);
+  RateContentOK.add(
+    check(postRes, {
+      'GET Post by id - Status 200': () => postRes.status === OK,
+      'GET Post by id - Returns post 1': () => post !== null && post.id === 1
+    })
+  );
 
-  const OK = 200;
+  // GET /posts/1/comments - comments of a post (post 1 has 5)
+  const commentsRes = http.get(`${BASE_URL}/posts/1/comments`, params);
+  getCommentsDuration.add(commentsRes.timings.duration);
+  const comments = parseBody(commentsRes);
+  RateContentOK.add(
+    check(commentsRes, {
+      'GET Post comments - Status 200': () => commentsRes.status === OK,
+      'GET Post comments - All belong to post 1': () =>
+        Array.isArray(comments) &&
+        comments.length > 0 &&
+        comments.every(comment => comment.postId === 1)
+    })
+  );
 
-  const res = http.get(`${baseUrl}`, params);
+  // GET /users - list all users (JSONPlaceholder always returns 10)
+  const usersRes = http.get(`${BASE_URL}/users`, params);
+  getUsersDuration.add(usersRes.timings.duration);
+  const users = parseBody(usersRes);
+  RateContentOK.add(
+    check(usersRes, {
+      'GET Users - Status 200': () => usersRes.status === OK,
+      'GET Users - Returns 10 users': () =>
+        Array.isArray(users) && users.length === 10
+    })
+  );
 
-  getContactsDuration.add(res.timings.duration);
-
-  RateContentOK.add(res.status === OK);
-
-  check(res, {
-    'GET Contacts - Status 200': () => res.status === OK
+  // POST /posts - JSONPlaceholder fakes the write and answers 201 with id 101
+  const payload = JSON.stringify({
+    title: 'k6 performance testing',
+    body: 'Created by the k6 load test',
+    userId: 1
   });
+  const createRes = http.post(`${BASE_URL}/posts`, payload, params);
+  createPostDuration.add(createRes.timings.duration);
+  const created = parseBody(createRes);
+  RateContentOK.add(
+    check(createRes, {
+      'POST Post - Status 201': () => createRes.status === CREATED,
+      'POST Post - Echoes the sent title': () =>
+        created !== null && created.title === 'k6 performance testing'
+    })
+  );
+
+  // Think time between iterations, keeps the load polite for the public API
+  sleep(1);
 }
