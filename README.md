@@ -22,13 +22,20 @@ O teste em `src/tests/Tests.spec.js` executa, a cada iteração, o fluxo abaixo 
 | `GET /users`            | status 200 e lista com 10 usuários |
 | `POST /posts`           | status 201 e `title` devolvido    |
 
-**Carga:** 5s subindo para 2 usuários virtuais e mais 5s subindo para 6, com 1s de pausa entre iterações.
+**Rampa de carga (`stages`):** começa com **7 VUs**, chega ao máximo de **92 VUs** e dura **3,5 minutos** no total, com 1s de pausa entre iterações:
+
+| Etapa | Duração | Alvo de VUs   |
+| ----- | ------- | ------------- |
+| 1     | 30s     | 7 (início)    |
+| 2     | 1m      | 50            |
+| 3     | 1m      | 92            |
+| 4     | 30s     | 92 (pico)     |
+| 5     | 30s     | 0 (descida)   |
 
 **Thresholds** (o teste falha se algum deles for violado):
 
-- `http_req_failed`: menos de 10% de requisições com falha
-- `get_posts`, `get_post_by_id`, `get_post_comments`, `get_users` e `create_post`: p(95) abaixo de 800ms
-- `content_OK`: mais de 95% das validações de conteúdo corretas
+- `http_req_duration`: 90% das respostas com tempo abaixo de 6800ms, `p(90)<6800`
+- `http_req_failed`: menos de 25% das requisições retornando erro, `rate<0.25`
 
 Para testar outro ambiente compatível com o JSONPlaceholder, informe `-e BASE_URL=https://seu-host` ao executar o k6.
 
