@@ -125,3 +125,6 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
+
+# k6 generated reports (regenerated on every run; published as a CI artifact)
+src/output/*.html

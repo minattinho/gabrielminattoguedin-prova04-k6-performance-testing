@@ -2,11 +2,15 @@ name: K6 Performance Testing
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
-    branches: [master]
+    branches: [main]
   schedule:
     - cron: '0 12 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   run-test:
@@ -15,9 +19,35 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7.0.1
 
+      - name: Setup Node
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check code format
+        run: npm run verify
+
       - name: Setup K6
         uses: grafana/setup-k6-action@v1.2.2
-      - name: Run local k6 test
+
+      - name: Run K6 test against JSONPlaceholder
         uses: grafana/run-k6-action@v1.4.0
+        env:
+          K6_WEB_DASHBOARD_EXPORT: src/output/dashboard.html
+          K6_WEB_DASHBOARD_PERIOD: 1s
         with:
           path: src/tests
+          flags: --out web-dashboard
+          debug: true
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: k6-reports
+          path: src/output/*.html
+          if-no-files-found: warn
