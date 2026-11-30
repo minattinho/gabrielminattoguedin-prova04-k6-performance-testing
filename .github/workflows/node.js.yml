@@ -38,7 +38,6 @@ jobs:
         uses: grafana/run-k6-action@v1.4.0
         env:
           K6_WEB_DASHBOARD_EXPORT: src/output/dashboard.html
-          K6_WEB_DASHBOARD_PERIOD: 1s
         with:
           path: src/tests
           flags: --out web-dashboard

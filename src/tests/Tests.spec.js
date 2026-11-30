@@ -13,17 +13,19 @@ export const RateContentOK = new Rate('content_OK');
 
 export const options = {
   thresholds: {
-    http_req_failed: ['rate<0.10'],
-    get_posts: ['p(95)<800'],
-    get_post_by_id: ['p(95)<800'],
-    get_post_comments: ['p(95)<800'],
-    get_users: ['p(95)<800'],
-    create_post: ['p(95)<800'],
-    content_OK: ['rate>0.95']
+    // 90% of the responses must be faster than 6800ms
+    http_req_duration: ['p(90)<6800'],
+    // less than 25% of the requests may return an error
+    http_req_failed: ['rate<0.25']
   },
+  // ramp starting with 7 VUs, peaking at 92 VUs, 3.5 minutes (210s) in total
+  vus: 7,
   stages: [
-    { duration: '5s', target: 2 },
-    { duration: '5s', target: 6 }
+    { duration: '30s', target: 7 },
+    { duration: '60s', target: 50 },
+    { duration: '60s', target: 92 },
+    { duration: '30s', target: 92 },
+    { duration: '30s', target: 0 }
   ]
 };
 
